@@ -1,0 +1,582 @@
+[
+  {
+    "name": "MYAPP__CREATE_FLIGHT_OFFER",
+    "display_name": "Create Flight Offer",
+    "description": "Create an offer request. This endpoint allows you to search for flights by creating an offer request. The response will include a list of offers that match the criteria you specify.",
+    "tags": [
+      "myapp",
+      "post"
+    ],
+    "visibility": "public",
+    "active": true,
+    "protocol": "rest",
+    "protocol_data": {
+      "method": "POST",
+      "path": "/air/offer_requests",
+      "server_url": "https://api.example.com/v1"
+    },
+    "parameters": {
+      "header": {
+        "type": "object",
+        "description": "HTTP headers for the request.",
+        "properties": {},
+        "required": [],
+        "visible": [],
+        "additionalProperties": false
+      },
+      "path": {
+        "type": "object",
+        "description": "Path parameters for the endpoint.",
+        "properties": {},
+        "required": [],
+        "visible": [],
+        "additionalProperties": false
+      },
+      "query": {
+        "type": "object",
+        "description": "Query string parameters for the endpoint.",
+        "properties": {},
+        "required": [],
+        "visible": [],
+        "additionalProperties": false
+      },
+      "body": {
+        "type": "object",
+        "description": "Request body for creating an offer request.",
+        "properties": {
+          "slices": {
+            "type": "array",
+            "description": "An array of slices, each representing a part of the journey (e.g., outbound and return). Each slice must include origin, destination, and departure_date.",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "description": "A journey slice.",
+              "properties": {
+                "origin": {
+                  "type": "string",
+                  "description": "IATA code of the origin airport.",
+                  "minLength": 3,
+                  "maxLength": 3,
+                  "pattern": "^[A-Z]{3}$"
+                },
+                "destination": {
+                  "type": "string",
+                  "description": "IATA code of the destination airport.",
+                  "minLength": 3,
+                  "maxLength": 3,
+                  "pattern": "^[A-Z]{3}$"
+                },
+                "departure_date": {
+                  "type": "string",
+                  "description": "Date of departure in YYYY-MM-DD format.",
+                  "format": "date"
+                }
+              },
+              "required": [
+                "origin",
+                "destination",
+                "departure_date"
+              ],
+              "visible": [
+                "origin",
+                "destination",
+                "departure_date"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "passengers": {
+            "type": "array",
+            "description": "An array of passengers, each with a type (e.g., adult, child, infant).",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "description": "Passenger information.",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "description": "Type of passenger.",
+                  "enum": [
+                    "adult",
+                    "child",
+                    "infant"
+                  ]
+                }
+              },
+              "required": [
+                "type"
+              ],
+              "visible": [
+                "type"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "cabin_class": {
+            "type": "string",
+            "description": "The cabin class for the offer request (e.g., economy, premium_economy, business, first).",
+            "enum": [
+              "economy",
+              "premium_economy",
+              "business",
+              "first"
+            ]
+          },
+          "return_offers": {
+            "type": "boolean",
+            "description": "If true, the response will include the offers. If false, only the offer request will be returned.",
+            "default": true
+          },
+          "max_connections": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Optional. The maximum number of connections allowed in the journey.",
+            "minimum": 0
+          },
+          "max_stops": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Optional. The maximum number of stops allowed in the journey.",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "slices",
+          "passengers",
+          "cabin_class",
+          "return_offers"
+        ],
+        "visible": [
+          "slices",
+          "passengers",
+          "cabin_class",
+          "return_offers",
+          "max_connections",
+          "max_stops"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "metadata": {
+      "source": "llm",
+      "confidence": 0.85
+    },
+    "validated": true
+  },
+  {
+    "name": "MYAPP__GET_FLIGHT_OFFERS",
+    "display_name": "Get Flight Offers",
+    "description": "Retrieve a list of offer requests for flights.",
+    "tags": [
+      "myapp",
+      "get"
+    ],
+    "visibility": "public",
+    "active": true,
+    "protocol": "rest",
+    "protocol_data": {
+      "method": "GET",
+      "path": "/air/offer_requests",
+      "server_url": "https://api.example.com/v1"
+    },
+    "parameters": {
+      "header": {
+        "type": "object",
+        "description": "HTTP headers for the request.",
+        "properties": {},
+        "required": [],
+        "visible": [],
+        "additionalProperties": false
+      },
+      "path": {
+        "type": "object",
+        "description": "Path parameters for the request.",
+        "properties": {},
+        "required": [],
+        "visible": [],
+        "additionalProperties": false
+      },
+      "query": {
+        "type": "object",
+        "description": "Query string parameters for retrieving offer requests.",
+        "properties": {
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Maximum number of offer requests to return.",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 20
+          },
+          "after": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cursor for pagination.",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          }
+        },
+        "required": [],
+        "visible": [
+          "limit",
+          "after"
+        ],
+        "additionalProperties": false
+      },
+      "body": {
+        "type": "object",
+        "description": "Request body (not used for this endpoint).",
+        "properties": {},
+        "required": [],
+        "visible": [],
+        "additionalProperties": false
+      }
+    },
+    "metadata": {
+      "source": "llm",
+      "confidence": 0.85
+    },
+    "validated": true
+  },
+  {
+    "name": "MYAPP__GET_FLIGHT_OFFERS",
+    "display_name": "Get Flight Offers",
+    "description": "Retrieve a list of flight offers.",
+    "tags": [
+      "myapp",
+      "get"
+    ],
+    "visibility": "public",
+    "active": true,
+    "protocol": "rest",
+    "protocol_data": {
+      "method": "GET",
+      "path": "/air/offers",
+      "server_url": "https://api.example.com/v1"
+    },
+    "parameters": {
+      "header": {
+        "type": "object",
+        "description": "HTTP headers for the request.",
+        "properties": {},
+        "required": [],
+        "visible": [],
+        "additionalProperties": false
+      },
+      "path": {
+        "type": "object",
+        "description": "Path parameters for the endpoint.",
+        "properties": {},
+        "required": [],
+        "visible": [],
+        "additionalProperties": false
+      },
+      "query": {
+        "type": "object",
+        "description": "Query string parameters for filtering and pagination.",
+        "properties": {
+          "offer_request_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ID of the offer request to filter offers.",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Maximum number of offers to return.",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 20
+          },
+          "after": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cursor for pagination.",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": [],
+        "visible": [
+          "offer_request_id",
+          "limit",
+          "after"
+        ],
+        "additionalProperties": false
+      },
+      "body": {
+        "type": "object",
+        "description": "Request body (not used for this endpoint).",
+        "properties": {},
+        "required": [],
+        "visible": [],
+        "additionalProperties": false
+      }
+    },
+    "metadata": {
+      "source": "llm",
+      "confidence": 0.85
+    },
+    "validated": true
+  },
+  {
+    "name": "MYAPP__GET_OFFER_REQUEST",
+    "display_name": "Get Offer Request",
+    "description": "Retrieve a single offer request by its ID. This endpoint returns the details of a specific offer request, including the offers that were returned (if any).",
+    "tags": [
+      "myapp",
+      "get"
+    ],
+    "visibility": "public",
+    "active": true,
+    "protocol": "rest",
+    "protocol_data": {
+      "method": "GET",
+      "path": "/air/offer_requests/{id}",
+      "server_url": "https://api.example.com/v1"
+    },
+    "parameters": {
+      "header": {
+        "type": "object",
+        "description": "HTTP headers for the request.",
+        "properties": {},
+        "required": [],
+        "visible": [],
+        "additionalProperties": false
+      },
+      "path": {
+        "type": "object",
+        "description": "Path parameters for the endpoint.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The ID of the offer request to retrieve.",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "visible": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "query": {
+        "type": "object",
+        "description": "Query string parameters for the endpoint.",
+        "properties": {},
+        "required": [],
+        "visible": [],
+        "additionalProperties": false
+      },
+      "body": {
+        "type": "object",
+        "description": "Request body for the endpoint (not used for this GET request).",
+        "properties": {},
+        "required": [],
+        "visible": [],
+        "additionalProperties": false
+      }
+    },
+    "metadata": {
+      "source": "llm",
+      "confidence": 0.85
+    },
+    "validated": true
+  },
+  {
+    "name": "MYAPP__MAKE_FLIGHT_PAYMENT",
+    "display_name": "Make Flight Payment",
+    "description": "Make a payment for a flight order.",
+    "tags": [
+      "myapp",
+      "post"
+    ],
+    "visibility": "public",
+    "active": true,
+    "protocol": "rest",
+    "protocol_data": {
+      "method": "POST",
+      "path": "/air/payments",
+      "server_url": "https://api.example.com/v1"
+    },
+    "parameters": {
+      "header": {
+        "type": "object",
+        "description": "HTTP headers for the request.",
+        "properties": {},
+        "required": [],
+        "visible": [],
+        "additionalProperties": false
+      },
+      "path": {
+        "type": "object",
+        "description": "Path parameters for the endpoint.",
+        "properties": {},
+        "required": [],
+        "visible": [],
+        "additionalProperties": false
+      },
+      "query": {
+        "type": "object",
+        "description": "Query string parameters for the endpoint.",
+        "properties": {},
+        "required": [],
+        "visible": [],
+        "additionalProperties": false
+      },
+      "body": {
+        "type": "object",
+        "description": "Request body parameters for making a payment for a flight order.",
+        "properties": {
+          "order_id": {
+            "type": "string",
+            "description": "ID of the order to pay for.",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9\\-]+$"
+          },
+          "payment": {
+            "type": "object",
+            "description": "Payment details (type, amount, currency, etc.).",
+            "properties": {
+              "type": {
+                "type": "string",
+                "description": "Type of payment method.",
+                "enum": [
+                  "credit_card",
+                  "debit_card",
+                  "paypal",
+                  "bank_transfer"
+                ],
+                "minLength": 3,
+                "maxLength": 32
+              },
+              "amount": {
+                "type": "number",
+                "description": "Amount to be paid.",
+                "minimum": 0.01,
+                "maximum": 100000.0
+              },
+              "currency": {
+                "type": "string",
+                "description": "Currency code (ISO 4217).",
+                "pattern": "^[A-Z]{3}$",
+                "minLength": 3,
+                "maxLength": 3
+              },
+              "card_number": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Card number (required for card payments).",
+                "pattern": "^[0-9]{13,19}$",
+                "minLength": 13,
+                "maxLength": 19
+              },
+              "card_expiry": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Card expiry date in MM/YY format (required for card payments).",
+                "pattern": "^(0[1-9]|1[0-2])\\/([0-9]{2})$",
+                "minLength": 5,
+                "maxLength": 5
+              },
+              "card_cvc": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Card CVC code (required for card payments).",
+                "pattern": "^[0-9]{3,4}$",
+                "minLength": 3,
+                "maxLength": 4
+              },
+              "paypal_email": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "PayPal account email (required for PayPal payments).",
+                "format": "email",
+                "minLength": 5,
+                "maxLength": 254
+              },
+              "bank_account": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Bank account number (required for bank transfer).",
+                "minLength": 5,
+                "maxLength": 34
+              },
+              "bank_routing": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Bank routing number (required for bank transfer).",
+                "minLength": 5,
+                "maxLength": 12
+              }
+            },
+            "required": [
+              "type",
+              "amount",
+              "currency"
+            ],
+            "visible": [
+              "type",
+              "amount",
+              "currency",
+              "card_number",
+              "card_expiry",
+              "card_cvc",
+              "paypal_email",
+              "bank_account",
+              "bank_routing"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "order_id",
+          "payment"
+        ],
+        "visible": [
+          "order_id",
+          "payment"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "metadata": {
+      "source": "llm",
+      "confidence": 0.85
+    },
+    "validated": true
+  }
+]

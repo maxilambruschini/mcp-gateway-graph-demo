@@ -10,6 +10,7 @@ dependencies = [
     "click>=8.1.0",
     "debugpy>=1.8.17",
     "dotenv>=0.9.9",
+    "fastapi>=0.109.0",
     "jsonschema>=4.25.1",
     "langchain>=1.0.2",
     "langchain-core>=1.0.1",
@@ -17,10 +18,14 @@ dependencies = [
     "langgraph>=1.0.1",
     "langgraph-checkpoint-sqlite>=3.0.0",
     "langsmith>=0.4.38",
+    "pydantic>=2.12.3",
+    "python-multipart>=0.0.9",
     "pyyaml>=6.0.3",
     "questionary>=2.1.0",
     "requests>=2.32.5",
     "ruff>=0.14.3",
+    "sse-starlette>=2.0.0",
+    "uvicorn>=0.27.0",
 ]
 
 [tool.ruff]
@@ -38,6 +43,6 @@ skip-magic-trailing-comma = false
 line-ending = "auto"
 
 [tool.ruff.lint.isort]
-known-first-party = ["config", "models", "discovery", "generation", "utils", "tests"]
+known-first-party = ["config", "models", "discovery", "generation", "utils", "tests", "api"]
 force-single-line = false
 lines-after-imports = 2

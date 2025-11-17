@@ -4,7 +4,7 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import StateSnapshot
 
 
-def run_generation(
+async def run_generation(
     generation_graph: CompiledStateGraph,
     selected_ids: List[str],
     endpoints: List[Dict[str, Any]],
@@ -42,11 +42,11 @@ def run_generation(
     config = {"configurable": {"thread_id": thread_id}}
 
     # Run to completion
-    for event in generation_graph.stream(generation_input, config):
+    async for event in generation_graph.astream(generation_input, config):
         print(f"📋 Event: {list(event.keys())}")
 
     # Get final state
-    state = generation_graph.get_state(config)
+    state = await generation_graph.aget_state(config)
     tools = state.values.get("generation", {}).get("tools", [])
 
     print("\n✅ Generation complete!")
