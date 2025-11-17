@@ -21,6 +21,13 @@ The project is organized as a modular Python application:
 mcp-gateway-graph-demo/
 ├── config.py                    # Configuration, LLM setup, constants
 ├── main.py                      # CLI entry point (using Click)
+├── run_server.sh                # Script to launch the FastAPI server
+├── api/
+│   ├── __init__.py
+│   ├── server.py                # FastAPI application with all endpoints
+│   ├── models.py                # Pydantic request/response schemas
+│   ├── state_manager.py         # In-memory session state management
+│   └── streaming.py             # SSE streaming for workflow execution
 ├── models/
 │   ├── __init__.py
 │   └── schemas.py              # State schemas, Pydantic models
@@ -83,6 +90,256 @@ uv run python tests/test_workflow.py
 ### Work with the Jupyter Notebook
 The original implementation is preserved in `graph-demo.ipynb` for reference. The production code is now in the modular Python files. Use Jupyter or VS Code's notebook interface to explore the notebook.
 
+### Run the FastAPI Server
+The project includes a REST API server for executing workflows programmatically:
+
+```bash
+# Start the server (auto-reloads on code changes)
+./run_server.sh
+
+# Or manually with uvicorn
+uv run uvicorn api.server:app --reload --host 0.0.0.0 --port 8000
+```
+
+Server will be available at:
+- **API Base**: http://localhost:8000
+- **Interactive Docs**: http://localhost:8000/docs
+- **OpenAPI Spec**: http://localhost:8000/openapi.json
+
+**Note**: The server uses FastAPI's lifespan context manager to initialize graphs with AsyncSqliteSaver at startup. This ensures proper async support and resource management for all API endpoints.
+
+## API Usage
+
+The FastAPI server provides REST endpoints for both workflows with streaming support via Server-Sent Events (SSE).
+
+### Discovery Endpoint
+
+**POST `/api/discovery`**
+
+Discovers API endpoints from uploaded files or a documentation URL.
+
+**Request (File Upload):**
+```bash
+curl -X POST "http://localhost:8000/api/discovery?stream=false" \
+  -F "files=@api_spec.json" \
+  -F "server_url=https://api.example.com/v1"
+```
+
+**Request (URL-based):**
+```bash
+curl -X POST "http://localhost:8000/api/discovery?stream=false" \
+  -F "url=https://api.example.com/docs" \
+  -F "server_url=https://api.example.com/v1"
+```
+
+**Response:**
+```json
+{
+  "session_id": "123e4567-e89b-12d3-a456-426614174000",
+  "status": "completed",
+  "total_endpoints": 5,
+  "endpoints": [
+    {
+      "id": "abc123def456",
+      "method": "POST",
+      "path": "/flights/search",
+      "server": "https://api.example.com/v1",
+      "description": "Search for available flights",
+      "source": "openapi"
+    }
+  ],
+  "message": "Discovery completed. Found 5 endpoints."
+}
+```
+
+**With Streaming (SSE):**
+```bash
+curl -N "http://localhost:8000/api/discovery?stream=true" \
+  -F "files=@api_spec.json" \
+  -F "server_url=https://api.example.com/v1"
+```
+
+Streaming events:
+```
+data: {"event": "status", "status": "running", "message": "Starting discovery workflow..."}
+
+data: {"event": "progress", "node": "classify_input", "message": "Classifying input type..."}
+
+data: {"event": "progress", "node": "parse_files", "message": "Parsing API specification files..."}
+
+data: {"event": "status", "status": "completed", "message": "Discovery completed. Found 5 endpoints."}
+
+data: {"event": "endpoints", "total": 5, "endpoints": [...]}
+```
+
+### Generation Endpoint
+
+**POST `/api/generation`**
+
+Generates MCP tool schemas for selected endpoints from a discovery session.
+
+**Request:**
+```bash
+curl -X POST "http://localhost:8000/api/generation?stream=false" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "session_id": "123e4567-e89b-12d3-a456-426614174000",
+    "selected_endpoint_ids": ["abc123def456", "def456ghi789"],
+    "vendor": "example"
+  }'
+```
+
+**Response:**
+```json
+{
+  "session_id": "123e4567-e89b-12d3-a456-426614174000",
+  "status": "completed",
+  "total_tools": 2,
+  "tools": [
+    {
+      "name": "EXAMPLE__FLIGHTS__SEARCH",
+      "display_name": "Search Flights",
+      "description": "Search for available flights",
+      "tags": ["example", "flights", "v1", "post"],
+      "visibility": "public",
+      "active": true,
+      "protocol": "rest",
+      "protocol_data": {
+        "method": "POST",
+        "path": "/flights/search",
+        "server_url": "https://api.example.com/v1"
+      },
+      "parameters": { ... },
+      "metadata": {
+        "source": "openapi",
+        "confidence": 0.85
+      }
+    }
+  ],
+  "message": "Generation completed. Created 2 tools."
+}
+```
+
+**With Streaming (SSE):**
+```bash
+curl -N -X POST "http://localhost:8000/api/generation?stream=true" \
+  -H "Content-Type: application/json" \
+  -d '{"session_id": "...", "selected_endpoint_ids": [...]}'
+```
+
+### Status Endpoint
+
+**GET `/api/status/{session_id}`**
+
+Get the current status of a workflow session.
+
+**Request:**
+```bash
+curl "http://localhost:8000/api/status/123e4567-e89b-12d3-a456-426614174000"
+```
+
+**Response:**
+```json
+{
+  "session_id": "123e4567-e89b-12d3-a456-426614174000",
+  "session_type": "discovery",
+  "status": "completed",
+  "created_at": "2025-01-15T10:30:00",
+  "updated_at": "2025-01-15T10:32:15",
+  "error": null
+}
+```
+
+### Results Endpoint
+
+**GET `/api/results/{session_id}`**
+
+Retrieve completed results from a workflow session.
+
+**Request:**
+```bash
+curl "http://localhost:8000/api/results/123e4567-e89b-12d3-a456-426614174000"
+```
+
+**Response (Discovery):**
+```json
+{
+  "session_id": "123e4567-e89b-12d3-a456-426614174000",
+  "type": "discovery",
+  "total_endpoints": 5,
+  "endpoints": [...],
+  "catalog": {...}
+}
+```
+
+**Response (Generation):**
+```json
+{
+  "session_id": "123e4567-e89b-12d3-a456-426614174000",
+  "type": "generation",
+  "total_tools": 2,
+  "tools": [...],
+  "errors": []
+}
+```
+
+### Python Client Example
+
+```python
+import requests
+import json
+
+# Discovery workflow
+files = {'files': open('api_spec.json', 'rb')}
+data = {'server_url': 'https://api.example.com/v1'}
+response = requests.post('http://localhost:8000/api/discovery', files=files, data=data)
+discovery_result = response.json()
+
+session_id = discovery_result['session_id']
+endpoints = discovery_result['endpoints']
+
+# Select endpoints
+selected_ids = [ep['id'] for ep in endpoints[:3]]
+
+# Generation workflow
+generation_request = {
+    'session_id': session_id,
+    'selected_endpoint_ids': selected_ids,
+    'vendor': 'example'
+}
+response = requests.post('http://localhost:8000/api/generation', json=generation_request)
+generation_result = response.json()
+
+# Save tools
+with open('mcp_tools.json', 'w') as f:
+    json.dump(generation_result['tools'], f, indent=2)
+```
+
+### Python SSE Client Example
+
+```python
+import requests
+import json
+
+# Streaming discovery with SSE
+files = {'files': open('api_spec.json', 'rb')}
+data = {'server_url': 'https://api.example.com/v1', 'stream': 'true'}
+
+response = requests.post(
+    'http://localhost:8000/api/discovery',
+    files=files,
+    data=data,
+    stream=True
+)
+
+for line in response.iter_lines():
+    if line:
+        line = line.decode('utf-8')
+        if line.startswith('data: '):
+            event_data = json.loads(line[6:])
+            print(f"Event: {event_data.get('event')} - {event_data.get('message')}")
+```
+
 ## Environment Configuration
 
 Required environment variables (configured in `.env`):
@@ -112,10 +369,11 @@ plan_work → schema_synthesis → compose_tool → validate
 ### Key Architectural Patterns
 
 1. **State Management**: Uses TypedDict for state schemas (`DiscoveryState`, `GenerationState`)
-2. **Checkpointing**: SqliteSaver provides state persistence and resume capability
+2. **Checkpointing**: AsyncSqliteSaver provides async state persistence and resume capability
 3. **Interrupts**: Human-in-the-loop decision point in Discovery Graph for endpoint selection
 4. **Dual Input Sources**: Handles both file-based (OpenAPI specs) and URL-based (web crawling) discovery
 5. **LLM + Regex Hybrid**: Combines regex pattern matching with LLM extraction for robustness
+6. **Async Context Managers**: Graphs are initialized with proper resource management via async context managers
 
 ### State Structure
 
@@ -198,7 +456,7 @@ All generated tools are validated using `jsonschema.Draft7Validator.check_schema
 - **graph.py**: `build_generation_graph()` function that creates the workflow
 
 ### utils/
-- **workflow.py**: `build_full_workflow()` combines both graphs with SqliteSaver checkpointing
+- **workflow.py**: `build_full_workflow()` async context manager combines both graphs with AsyncSqliteSaver checkpointing
 
 ### tests/
 - **test_data.py**: Mock OpenAPI spec generation and cleanup utilities
@@ -255,46 +513,62 @@ from utils import build_full_workflow
 from discovery import build_discovery_graph
 from generation import build_generation_graph
 
-# Build both graphs
-discovery_graph, generation_graph = build_full_workflow()
+# Build both graphs with async context manager
+async with build_full_workflow() as (discovery_graph, generation_graph):
+    # Use the graphs here
+    pass
 
 # Or build individually
-discovery_graph = build_discovery_graph().compile(checkpointer=checkpointer)
+from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
+
+async with AsyncSqliteSaver.from_conn_string(":memory:") as checkpointer:
+    discovery_graph = build_discovery_graph().compile(checkpointer=checkpointer)
 ```
 
 ### Running Discovery Only
 ```python
+import asyncio
 from utils import build_full_workflow
 
-discovery_graph, _ = build_full_workflow()
-config = {"configurable": {"thread_id": "unique-id"}}
-input_data = {"input": {"files": ["/path/to/spec.json"]}, "discovery": {}}
+async def run_discovery():
+    async with build_full_workflow() as (discovery_graph, _):
+        config = {"configurable": {"thread_id": "unique-id"}}
+        input_data = {"input": {"files": ["/path/to/spec.json"]}, "discovery": {}}
 
-for event in discovery_graph.stream(input_data, config):
-    print(event)
+        async for event in discovery_graph.astream(input_data, config):
+            print(event)
 
-# Get discovered endpoints from final state
-final_state = discovery_graph.get_state(config)
-endpoints = final_state.values.get("discovery", {}).get("endpoints_normalized", [])
+        # Get discovered endpoints from final state
+        final_state = await discovery_graph.aget_state(config)
+        endpoints = final_state.values.get("discovery", {}).get("endpoints_normalized", [])
+
+asyncio.run(run_discovery())
 ```
 
 ### Running Generation Graph
 ```python
+import asyncio
 from generation.runners import run_generation
 
-# Generation Graph runs to completion without interrupts
-final_state = run_generation(
-    generation_graph,
-    selected_ids=["endpoint-id-1", "endpoint-id-2"],
-    endpoints=endpoints
-)
+async def run_gen():
+    async with build_full_workflow() as (_, generation_graph):
+        # Generation Graph runs to completion without interrupts
+        final_state = await run_generation(
+            generation_graph,
+            selected_ids=["endpoint-id-1", "endpoint-id-2"],
+            endpoints=endpoints,
+            vendor="myapp",
+            server_url="https://api.example.com/v1"
+        )
 
-# Get generated tools
-tools = final_state.values.get("generation", {}).get("tools", [])
+        # Get generated tools
+        tools = final_state.values.get("generation", {}).get("tools", [])
+
+asyncio.run(run_gen())
 ```
 
 ### Composing Both Graphs
-Discovery Graph runs to completion and outputs all discovered endpoints. User selection happens in the orchestration layer (main.py), and then selected endpoints are passed to the Generation Graph which runs to completion. The CLI (`main.py`) demonstrates this pattern.
+Discovery Graph runs to completion and outputs all discovered endpoints. User selection happens in the orchestration layer (main.py), and then selected endpoints are passed to the Generation Graph which runs to completion. The CLI (`main.py`) demonstrates this pattern with proper async context management.
 
 ## Dependencies
 

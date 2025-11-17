@@ -49,7 +49,7 @@ def classify_input_node(state: DiscoveryState) -> DiscoveryState:
     return {**state, "discovery": discovery}
 
 
-def parse_files_node(state: DiscoveryState) -> DiscoveryState:
+async def parse_files_node(state: DiscoveryState) -> DiscoveryState:
     """Parse uploaded API spec files (JSON/YAML OpenAPI or free-form text).
 
     Args:
@@ -80,12 +80,14 @@ def parse_files_node(state: DiscoveryState) -> DiscoveryState:
                     print(f"✅ Parsed OpenAPI spec: {file_path}")
                 else:
                     # Fall back to LLM parsing
-                    endpoints_raw.extend(llm_extract_endpoints(content))
+                    llm_endpoints = await llm_extract_endpoints(content)
+                    endpoints_raw.extend(llm_endpoints)
                     print(f"✅ LLM parsed non-OpenAPI file: {file_path}")
 
             except (json.JSONDecodeError, yaml.YAMLError):
                 # Free-form text - use LLM
-                endpoints_raw.extend(llm_extract_endpoints(content))
+                llm_endpoints = await llm_extract_endpoints(content)
+                endpoints_raw.extend(llm_endpoints)
                 print(f"✅ LLM parsed text file: {file_path}")
 
         except Exception as e:
@@ -124,7 +126,7 @@ def discover_from_web_node(state: DiscoveryState) -> DiscoveryState:
     return {**state, "discovery": discovery}
 
 
-def endpoint_extractor_node(state: DiscoveryState) -> DiscoveryState:
+async def endpoint_extractor_node(state: DiscoveryState) -> DiscoveryState:
     """Extract endpoint information using regex + LLM.
 
     Uses async processing for concurrent LLM extraction across all pages.
@@ -147,52 +149,46 @@ def endpoint_extractor_node(state: DiscoveryState) -> DiscoveryState:
 
     endpoints_raw = discovery.get("endpoints_raw", [])
 
-    async def process_all_pages():
-        """Process all pages concurrently."""
-
-        async def process_page(page):
-            """Process a single page asynchronously."""
-            page_endpoints = []
-            print("Extracting from page:", page.get("url", "N/A"))
-            content = page.get("content", "")
-            if not content:
-                return page_endpoints
-
-            # Regex patterns for common API endpoint formats
-            patterns = [
-                r"(GET|POST|PUT|DELETE|PATCH)\s+(/api/[\w\-/{}]+)",
-                r"(GET|POST|PUT|DELETE|PATCH)\s+(/v\d+/[\w\-/{}]+)",
-                r"`(GET|POST|PUT|DELETE|PATCH)\s+([^`]+)`",
-            ]
-
-            for pattern in patterns:
-                matches = re.findall(pattern, content, re.IGNORECASE)
-                for method, path in matches:
-                    page_endpoints.append(
-                        {
-                            "method": method.upper(),
-                            "path": path,
-                            "server": server_url,
-                            "description": "",
-                            "source": "regex",
-                        }
-                    )
-
-            # Also use LLM for structured extraction (async call)
-            llm_endpoints = await llm_extract_endpoints(content)
-            page_endpoints.extend(llm_endpoints)
-
+    async def process_page(page):
+        """Process a single page asynchronously."""
+        page_endpoints = []
+        print("Extracting from page:", page.get("url", "N/A"))
+        content = page.get("content", "")
+        if not content:
             return page_endpoints
 
-        # Process all pages concurrently
-        results = await asyncio.gather(*[process_page(page) for page in pages])
+        # Regex patterns for common API endpoint formats
+        patterns = [
+            r"(GET|POST|PUT|DELETE|PATCH)\s+(/api/[\w\-/{}]+)",
+            r"(GET|POST|PUT|DELETE|PATCH)\s+(/v\d+/[\w\-/{}]+)",
+            r"`(GET|POST|PUT|DELETE|PATCH)\s+([^`]+)`",
+        ]
 
-        # Flatten results
-        for page_endpoints in results:
-            endpoints_raw.extend(page_endpoints)
+        for pattern in patterns:
+            matches = re.findall(pattern, content, re.IGNORECASE)
+            for method, path in matches:
+                page_endpoints.append(
+                    {
+                        "method": method.upper(),
+                        "path": path,
+                        "server": server_url,
+                        "description": "",
+                        "source": "regex",
+                    }
+                )
 
-    # Run async logic in sync context
-    asyncio.run(process_all_pages())
+        # Also use LLM for structured extraction (async call)
+        llm_endpoints = await llm_extract_endpoints(content)
+        page_endpoints.extend(llm_endpoints)
+
+        return page_endpoints
+
+    # Process all pages concurrently
+    results = await asyncio.gather(*[process_page(page) for page in pages])
+
+    # Flatten results
+    for page_endpoints in results:
+        endpoints_raw.extend(page_endpoints)
 
     discovery["endpoints_raw"] = endpoints_raw
     print(f"✅ Extracted {len(endpoints_raw)} raw endpoints")

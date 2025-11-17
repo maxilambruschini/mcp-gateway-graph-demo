@@ -53,11 +53,10 @@ def plan_work_node(state: GenerationState) -> GenerationState:
     return {**state, "generation": generation}
 
 
-def schema_synthesis_node(state: GenerationState) -> GenerationState:
+async def schema_synthesis_node(state: GenerationState) -> GenerationState:
     """Generate JSON Schema Draft-07 compliant parameter schemas using LLM.
 
     Uses async processing with ainvoke() for concurrent schema generation.
-    Wraps async logic in asyncio.run() for sync compatibility.
 
     Args:
         state: Current generation state
@@ -115,51 +114,45 @@ Request Body: {request_body}""",
     parser = JsonOutputParser()
     chain = schema_prompt | llm | parser
 
-    async def process_all_items():
-        """Process all work items concurrently."""
+    async def process_item(item):
+        """Process a single work item asynchronously."""
+        endpoint = item["endpoint"]
 
-        async def process_item(item):
-            """Process a single work item asynchronously."""
-            endpoint = item["endpoint"]
+        try:
+            schema = await chain.ainvoke(
+                {
+                    "method": endpoint["method"],
+                    "path": endpoint["path"],
+                    "description": endpoint.get("description", ""),
+                    "parameters": json.dumps(endpoint.get("parameters", [])),
+                    "request_body": json.dumps(endpoint.get("requestBody", {})),
+                }
+            )
 
-            try:
-                schema = await chain.ainvoke(
-                    {
-                        "method": endpoint["method"],
-                        "path": endpoint["path"],
-                        "description": endpoint.get("description", ""),
-                        "parameters": json.dumps(endpoint.get("parameters", [])),
-                        "request_body": json.dumps(endpoint.get("requestBody", {})),
-                    }
-                )
+            # Enhance schema with metadata (required, visible, additionalProperties)
+            schema = enhance_schema_with_metadata(schema, endpoint)
 
-                # Enhance schema with metadata (required, visible, additionalProperties)
-                schema = enhance_schema_with_metadata(schema, endpoint)
+            item["schema"] = schema
+            item["status"] = "schema_generated"
 
-                item["schema"] = schema
-                item["status"] = "schema_generated"
+        except Exception as e:
+            print(f"⚠️ Schema generation failed for {endpoint['id']}: {e}")
+            generation["errors"].append(
+                {
+                    "endpoint_id": endpoint["id"],
+                    "error": str(e),
+                    "stage": "schema_synthesis",
+                }
+            )
+            item["status"] = "error"
 
-            except Exception as e:
-                print(f"⚠️ Schema generation failed for {endpoint['id']}: {e}")
-                generation["errors"].append(
-                    {
-                        "endpoint_id": endpoint["id"],
-                        "error": str(e),
-                        "stage": "schema_synthesis",
-                    }
-                )
-                item["status"] = "error"
-
-        # Process all items concurrently
-        await asyncio.gather(*[process_item(item) for item in work_items])
-
-    # Run async logic in sync context
-    asyncio.run(process_all_items())
+    # Process all items concurrently
+    await asyncio.gather(*[process_item(item) for item in work_items])
 
     return {**state, "generation": generation}
 
 
-def compose_tool_node(state: GenerationState) -> GenerationState:
+async def compose_tool_node(state: GenerationState) -> GenerationState:
     """Build final MCP tool objects with proper naming and structure.
 
     Uses async processing for concurrent display name generation.
@@ -173,73 +166,65 @@ def compose_tool_node(state: GenerationState) -> GenerationState:
     generation = state["generation"]
     work_items = generation["work_items"]
 
-    tools = []
-
     # Get vendor and server_url from selection state
     selection = state["selection"]
     vendor = selection["vendor"]
     user_server_url = selection.get("server_url", "")
 
-    async def process_all_items():
-        """Process all work items concurrently."""
+    async def process_item(item):
+        """Process a single work item asynchronously."""
+        if item["status"] != "schema_generated":
+            return None
 
-        async def process_item(item):
-            """Process a single work item asynchronously."""
-            if item["status"] != "schema_generated":
-                return None
+        endpoint = item["endpoint"]
+        schema = item["schema"]
 
-            endpoint = item["endpoint"]
-            schema = item["schema"]
+        # Extract components
+        path = endpoint["path"]
+        method = endpoint["method"]
+        description = endpoint.get("description", f"{method} {path}")
 
-            # Extract components
-            path = endpoint["path"]
-            method = endpoint["method"]
-            description = endpoint.get("description", f"{method} {path}")
+        # User-provided server_url takes precedence over discovered server
+        server = user_server_url or endpoint.get("server", "")
 
-            # User-provided server_url takes precedence over discovered server
-            server = user_server_url or endpoint.get("server", "")
+        # Generate display name first (using LLM - async)
+        display_name = await generate_display_name(method, path, description)
 
-            # Generate display name first (using LLM - async)
-            display_name = await generate_display_name(method, path, description)
+        # Generate tool name from vendor, resource, and display name
+        tool_name = generate_tool_name_from_display(vendor, display_name)
 
-            # Generate tool name from vendor, resource, and display name
-            tool_name = generate_tool_name_from_display(vendor, display_name)
+        # Build MCP tool
+        tool = {
+            "name": tool_name,
+            "display_name": display_name,
+            "description": description,
+            "tags": [
+                vendor,
+                method.lower(),
+            ],
+            "visibility": "public",
+            "active": True,
+            "protocol": "rest",
+            "protocol_data": {
+                "method": method,
+                "path": path,
+                "server_url": server,
+            },
+            "parameters": schema,
+            "metadata": {
+                "source": endpoint.get("source", "unknown"),
+                "confidence": calculate_confidence(endpoint),
+            },
+        }
 
-            # Build MCP tool
-            tool = {
-                "name": tool_name,
-                "display_name": display_name,
-                "description": description,
-                "tags": [
-                    vendor,
-                    method.lower(),
-                ],
-                "visibility": "public",
-                "active": True,
-                "protocol": "rest",
-                "protocol_data": {
-                    "method": method,
-                    "path": path,
-                    "server_url": server,
-                },
-                "parameters": schema,
-                "metadata": {
-                    "source": endpoint.get("source", "unknown"),
-                    "confidence": calculate_confidence(endpoint),
-                },
-            }
+        item["status"] = "composed"
+        return tool
 
-            item["status"] = "composed"
-            return tool
+    # Process all items concurrently
+    results = await asyncio.gather(*[process_item(item) for item in work_items])
 
-        # Process all items concurrently
-        results = await asyncio.gather(*[process_item(item) for item in work_items])
-
-        # Filter out None results (items that were skipped)
-        return [tool for tool in results if tool is not None]
-
-    # Run async logic in sync context
-    tools = asyncio.run(process_all_items())
+    # Filter out None results (items that were skipped)
+    tools = [tool for tool in results if tool is not None]
 
     generation["tools"] = tools
     print(f"✅ Composed {len(tools)} MCP tools")

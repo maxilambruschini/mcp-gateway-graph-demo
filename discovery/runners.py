@@ -4,7 +4,7 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import StateSnapshot
 
 
-def run_discovery_from_files(
+async def run_discovery_from_files(
     discovery_graph: CompiledStateGraph,
     file_paths: List[str],
     server_url: str,
@@ -29,11 +29,11 @@ def run_discovery_from_files(
     config = {"configurable": {"thread_id": thread_id}}
 
     # Run to completion
-    for event in discovery_graph.stream(discovery_input, config):
+    async for event in discovery_graph.astream(discovery_input, config):
         print(f"📋 Event: {list(event.keys())}")
 
     # Get state
-    state = discovery_graph.get_state(config)
+    state = await discovery_graph.aget_state(config)
     catalog = state.values.get("discovery", {}).get("catalog", {})
 
     print("\n✅ Discovery complete!")
@@ -43,7 +43,7 @@ def run_discovery_from_files(
     return state
 
 
-def run_discovery_from_url(
+async def run_discovery_from_url(
     discovery_graph: CompiledStateGraph,
     root_url: str,
     server_url: str,
@@ -71,11 +71,11 @@ def run_discovery_from_url(
     config = {"configurable": {"thread_id": thread_id}}
 
     # Run to completion
-    for event in discovery_graph.stream(discovery_input, config):
+    async for event in discovery_graph.astream(discovery_input, config):
         print(f"📋 Event: {list(event.keys())}")
 
     # Get state
-    state = discovery_graph.get_state(config)
+    state = await discovery_graph.aget_state(config)
     catalog = state.values.get("discovery", {}).get("catalog", {})
 
     print("\n✅ Discovery complete!")

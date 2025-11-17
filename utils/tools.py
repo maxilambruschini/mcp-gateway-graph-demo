@@ -16,7 +16,7 @@ def save_tools_to_file(tools: List[Dict[str, Any]], output_path: str) -> None:
     print(f"\n💾 Tools saved to: {output_path}")
 
 
-def select_endpoints_interactively(endpoints: List[Dict[str, Any]]) -> List[str]:
+async def select_endpoints_interactively(endpoints: List[Dict[str, Any]]) -> List[str]:
     """Interactive endpoint selection using questionary checkbox.
 
     Args:
@@ -42,12 +42,12 @@ def select_endpoints_interactively(endpoints: List[Dict[str, Any]]) -> List[str]
             )
         )
 
-    # Show checkbox prompt
-    selected_ids = questionary.checkbox(
+    # Show checkbox prompt (use async version)
+    selected_ids = await questionary.checkbox(
         "Select endpoints to generate tools from (use Space to toggle, Enter to confirm):",
         choices=choices,
         validate=lambda x: len(x) > 0 or "You must select at least one endpoint",
-    ).ask()
+    ).ask_async()
 
     # Handle cancellation (Ctrl+C)
     if selected_ids is None:
